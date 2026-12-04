@@ -272,3 +272,15 @@ def test_an_unreadable_plist_is_reported_unreadable(tmp_path, monkeypatch, host,
     install._doctor_service_launch()
 
     assert "could not read the program the service starts" in capsys.readouterr().out
+
+
+def test_a_program_that_no_longer_exists_is_warned_on(tmp_path, monkeypatch, host, capsys):
+    gone = tmp_path / "toolbox" / "0.9" / "bin" / "kirocrew"
+    _point_at(monkeypatch, _unit(tmp_path, f"{systemd_quote(str(gone))} gateway --no-open"))
+
+    install._doctor_service_launch()
+
+    out = capsys.readouterr().out
+    assert "no longer exists" in out
+    assert "service install" in out
+    assert "✅" not in out

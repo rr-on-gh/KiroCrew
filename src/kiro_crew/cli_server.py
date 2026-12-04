@@ -326,7 +326,6 @@ def _should_reconcile_launchd_launcher() -> bool:
     """
     return (
         sys.platform == "darwin"
-        and not platform_compat.is_bundled_interpreter()
         and is_default_home()
     )
 

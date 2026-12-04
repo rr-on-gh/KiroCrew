@@ -17,6 +17,7 @@ import sys
 import time
 from pathlib import Path
 
+from kiro_crew import platform_compat
 from kiro_crew.atomic_write import atomic_write
 from kiro_crew.gateway_shutdown_budget import TOTAL_SHUTDOWN_BUDGET_SECS
 from kiro_crew.pod import launchd as _pod_launchd
@@ -325,6 +326,10 @@ def ensure_live_program() -> bool:
     argv = payload.get("ProgramArguments")
     if not isinstance(argv, list) or not argv or str(argv[0]) != str(LIVE_PROGRAM):
         # No agent, or one that execs something else — not a launcher of ours.
+        return False
+    if platform_compat.is_bundled_interpreter():
+        # A launcher naming the bundled executable would run without
+        # PYTHONPYCACHEPREFIX and write __pycache__ inside the signed app.
         return False
     write_live_program(render_live_program(_repairer_bin()))
     log.warning(

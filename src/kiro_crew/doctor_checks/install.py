@@ -468,6 +468,10 @@ def _doctor_service_launch() -> None:
     if program is None:
         print(f"  service runs: ⚠️  could not read the program the service starts ({unit})")
         return
+    if not os.path.exists(program):
+        print(f"  service runs: ⚠  {program} no longer exists, so the service cannot start")
+        print(f"{render._INDENT}Run `kirocrew service install` to point it at the current install.")
+        return
     real = os.path.realpath(program)
     # A managed-update launcher resolves to one dispatcher every tool shares, so
     # its realpath names no install: show the launcher as the definition spells it.
