@@ -197,6 +197,8 @@ export default function RegistryManager({ bare = false }: { bare?: boolean } = {
 
   const handleAdd = () => {
     if (!connected) return
+    // The PUT replaces the whole saved list: an unread list is unknown, not empty.
+    if (data === undefined) { setError(i18nT('components.registryManager.failed_to_refresh_registries')); return }
     const repo = editRepo.trim()
     // Send an empty name/branch when omitted so the BACKEND owns the defaults
     // (safe slug derivation + the 'main' branch default). Sending `name = repo`
