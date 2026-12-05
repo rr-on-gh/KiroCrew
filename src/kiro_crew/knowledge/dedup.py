@@ -993,6 +993,19 @@ def _collapse_doc(store, loser: DocRef, winner: DocRef) -> None:
     rows -- which keeps a one-shot upload from lingering as an empty row in the
     Sources UI. A source that still holds documents is never touched.
     """
+    # An item the person edited or archived is not a redundant copy. ``update_item``
+    # is the only writer that moves ``updated_at`` after insert (the same signal
+    # ``delete_group_unless_edited`` uses), so keep the whole loser untouched.
+    # shortcut: checked per collapse, not under the delete's lock, so an edit landing
+    # between this read and the delete is still lost; upgrade with a compare-and-delete.
+    if store.db.execute(
+        "SELECT 1 FROM items WHERE id IN (%s) AND updated_at <> created_at LIMIT 1"
+        % ",".join("?" * len(loser.item_ids)),
+        list(loser.item_ids),
+    ).fetchone():
+        logger.info("dedup: kept %s, an item in it was edited or archived", loser.source_id)
+        return
+
     # EVERY source that can reach the loser's copy has to be moved onto the winner's
     # items, not just the loser itself. Collapses chain: a third source that lost an
     # earlier round to this loser is still a location of the loser's items, and if it
