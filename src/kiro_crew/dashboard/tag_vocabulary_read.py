@@ -58,8 +58,9 @@ def prune_tag_ids(raw: Any, known: frozenset[str] | None) -> list[str]:
     for tid in raw:
         if not isinstance(tid, str) or not tid or tid in seen:
             continue
-        if known is not None and tid not in known:
-            continue
+        # An id the vocabulary does not list is kept: a stale or default tags.json must
+        # not make the next save erase the assignment (#46764). Display code already
+        # skips ids missing from the tag index. ``known`` is kept for the call sites.
         seen.add(tid)
         out.append(tid)
     return out
