@@ -174,7 +174,7 @@ def test_allowed_delete_compare_and_deletes_against_the_checked_body(
         rule = "always keep one commit per PR"
         # The row the store actually holds is a STANDING rule.
         assert store.write_lesson(
-            rule, "preference", source="user_explicit", applies=LESSON_APPLIES_ALWAYS
+            rule, "preference", source="agent_learn_add", applies=LESSON_APPLIES_ALWAYS
         )
         key = _lesson_key(rule)
         assert _row_alive(store, key)

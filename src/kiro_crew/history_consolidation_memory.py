@@ -993,11 +993,19 @@ def _lesson_delete_decision(
     # is protected -- the same unstated->standing treatment readers give it.
     if not isinstance(decoded, dict):
         return _LessonDeleteDecision(protected=True, checked_value_json=None, reason="tier")
-    protected = authored_lesson_applies(decoded.get("applies")) != LESSON_APPLIES_ON_TOPIC
+    # The writer half of the rule the contradiction sweep enforces
+    # (``_candidate_sweepable_source``): a lesson a person saved, or one with an
+    # unknown writer, is never retired on a model's guess, whatever its tier.
+    from kiro_crew.lesson_events import LESSON_SOURCE_USER  # local, like ``_save_lessons``
+
+    source = row.get("source")
+    person_or_unknown = not isinstance(source, str) or not source or source == LESSON_SOURCE_USER
+    tier_protected = authored_lesson_applies(decoded.get("applies")) != LESSON_APPLIES_ON_TOPIC
+    protected = tier_protected or person_or_unknown
     return _LessonDeleteDecision(
         protected=protected,
         checked_value_json=None if protected else checked_value_json,
-        reason="tier" if protected else "allow",
+        reason=("tier" if tier_protected else "writer") if protected else "allow",
     )
 
 
@@ -1268,6 +1276,14 @@ def _write_structured_memory(
                             "failed)",
                             item["key"],
                         )
+                    elif decision.reason == "writer":
+                        protected += 1
+                        self._logger.info(
+                            "Semantic consolidation refused to retire lesson %r: "
+                            "a person saved it (or its writer is unknown), and a "
+                            "guess may not retire that",
+                            item["key"],
+                        )
                     else:
                         protected += 1
                         self._logger.info(
@@ -1291,10 +1307,15 @@ def _write_structured_memory(
                         # makes the delete a no-op when the row moved, so a
                         # guess cannot tombstone a replacement it never checked.
                         # A non-lesson key carries None and deletes as before.
+                        from kiro_crew.lesson_events import LESSON_SOURCE_USER
+
                         published = vector_store.delete_semantic(
                             item["key"],
                             source,
                             expect_value_json=decision.checked_value_json,
+                            refuse_source=(
+                                LESSON_SOURCE_USER if item["key"].startswith("lesson.") else None
+                            ),
                         )
                         if published:
                             deleted += 1
