@@ -344,6 +344,9 @@ def _components_absent_from_bundle(snap: Path, names: list[str]) -> list[str]:
     return absent
 
 
+_SQLITE_SIDECARS = ("-wal", "-shm")
+
+
 def _backup_and_copy(
     mc: Path,
     backup: Path,
@@ -404,6 +407,12 @@ def _backup_and_copy(
                     shutil.move(str(live), str(backup / f))
                 elif live.is_file():
                     shutil.move(str(live), str(backup / f))
+                # SQLite sidecars go with the database: a left-over -wal would be replayed
+                # over the restored file on its next open.
+                for sfx in _SQLITE_SIDECARS:
+                    side = mc / (f + sfx)
+                    if side.is_file() and not side.is_symlink():
+                        shutil.move(str(side), str(backup / (f + sfx)))
             except OSError:
                 # A move that raised left the live file in place, so recovery must not
                 # read the name as reached and delete it.
@@ -464,6 +473,14 @@ def _backup_and_copy(
                             os.rename(f, f, src_dir_fd=dst_fd, dst_dir_fd=backup_fd)
                         elif live_st is not None and _stat.S_ISREG(live_st.st_mode):
                             os.rename(f, f, src_dir_fd=dst_fd, dst_dir_fd=backup_fd)
+                        # SQLite sidecars go with the database: a left-over -wal would be
+                        # replayed over the restored file on its next open.
+                        for sfx in _SQLITE_SIDECARS:
+                            side_st = pinned_fs.stat_at(dst_fd, f + sfx)
+                            if side_st is not None and _stat.S_ISREG(side_st.st_mode):
+                                os.rename(
+                                    f + sfx, f + sfx, src_dir_fd=dst_fd, dst_dir_fd=backup_fd
+                                )
                     except OSError:
                         # As in the by-name branch: nothing moved, so the name is not reached.
                         if installed is not None:
