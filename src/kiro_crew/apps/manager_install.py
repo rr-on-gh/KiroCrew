@@ -737,6 +737,25 @@ def update_app(
     if not existing:
         return AppResult(ok=False, name=name, error=f"app {name!r} is not installed")
 
+    # An install folder that was turned into a git checkout (a `.git` entry) holds work
+    # the recorded source does not: replacing it would delete tracked files and revert
+    # the rest. Copies made by install never carry `.git` (manager_tree skips it), so a
+    # `.git` here is the owner's. shortcut: refuses outright; add a confirm/backup path
+    # if owners need to overwrite a checkout on purpose.
+    if os.path.lexists(dest / ".git"):
+        error = (
+            f"{name!r} is installed in a git checkout ({dest}); updating from {source} "
+            "would overwrite it. Update it with git, or remove the .git entry first."
+        )
+        sel().log_api_access(
+            caller="app_update",
+            operation="git_checkout",
+            outcome="rejected",
+            resources=f"name={name!r}",
+            error=error,
+        )
+        return AppResult(ok=False, name=name, error=error, error_code="app_update_git_checkout")
+
     # A marketplace record's ``market:<ref>@<n>`` source and zip sha256 are its
     # provenance and its trust coordinate; the record write below would replace
     # them with the folder path. shortcut: refused outright until a marketplace
