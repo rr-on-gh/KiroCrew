@@ -1648,3 +1648,16 @@ def test_a_hidden_turn_may_raise_a_card_only_for_servers_the_gateway_runs(
     ):
         status, body = _call(state, PROPOSE, ask(draft), slot.key)
         assert (status, body["code"]) == (403, "not_user_turn"), draft
+
+
+def test_undo_of_a_milestone_removed_with_no_goal_left_brings_it_back() -> None:
+    """The goal was already gone when the milestone was removed: Undo still works (#49131)."""
+    _seed()
+    slug = _slug(ORDINARY)
+    member_goals.set_goal(slug, ORDINARY, "Ship", by="user")
+    member_goals.set_key_results(slug, ORDINARY, [{"text": "PRs described", "target": "27"}])
+    kid = member_goals.read_goals(slug, ORDINARY)["key_results"][0]["id"]
+    member_goals.remove_goal(slug, ORDINARY, _gid(slug, ORDINARY))
+    member_goals.remove_key_result(slug, ORDINARY, kid)
+    member_goals.restore_key_result(slug, ORDINARY, kid)
+    assert [k["id"] for k in member_goals.read_goals(slug, ORDINARY)["key_results"]] == [kid]

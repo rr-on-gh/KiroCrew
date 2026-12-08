@@ -514,6 +514,7 @@ def _normalize(data: dict[str, Any]) -> dict[str, Any]:
             "kr": kr,
             "index": removed["index"],
             "at": float(removed["at"]),
+            "with_goal": removed.get("with_goal") is not False,
         }
     gone = data.get("removed_goal")
     if (
@@ -1220,7 +1221,12 @@ def remove_key_result(slug: str, member: str, kr_id: Any) -> dict[str, Any]:
         if index is None:
             raise GoalError("key_result_not_found", "no key result has that id")
         kr = rec["key_results"].pop(index)
-        rec["removed_key_result"] = {"kr": copy.deepcopy(kr), "index": index, "at": _now()}
+        rec["removed_key_result"] = {
+            "kr": copy.deepcopy(kr),
+            "index": index,
+            "at": _now(),
+            "with_goal": has_goal(rec),
+        }
         return {"removed": copy.deepcopy(kr), "record": copy.deepcopy(rec)}
 
     return _mutate(slug, member, fn)
@@ -1236,7 +1242,9 @@ def restore_key_result(slug: str, member: str, kr_id: Any) -> dict[str, Any]:
         kr = removed["kr"]
         shape = (kr["text"], kr["target"])
         if (
-            not has_goal(rec)
+            # Only a goal removed since the milestone was makes the Undo stale; a
+            # removal held before this flag existed reads as made with a goal.
+            (removed.get("with_goal", True) and not has_goal(rec))
             or any((k["text"], k["target"]) == shape for k in rec["key_results"])
             or any(k["id"] == kr["id"] for k in rec["key_results"])
         ):
