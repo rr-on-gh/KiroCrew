@@ -707,7 +707,8 @@ def _work_apply_event(
     if not kind:
         return
     status = data.get("status") if action == "report" else None
-    text = _as_str(data.get("event"))[:WORK_EVENT_TEXT_LIMIT]
+    raw_event = data.get("event")
+    text = raw_event[:WORK_EVENT_TEXT_LIMIT] if isinstance(raw_event, str) else ""
     # The store's own stamp and id when the entry carries them (every entry the
     # routes write does); the append time and the content address otherwise.
     ts = _work_stamp(data.get("event_ts"), stamp_ms)
