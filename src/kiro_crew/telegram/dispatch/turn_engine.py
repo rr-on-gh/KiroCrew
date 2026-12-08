@@ -860,6 +860,26 @@ async def _run_turn(
                 channel_type="telegram",
             )
             facade.Stats().inc_message_failed()
+            # ``driver`` is bound only once the turn's prompt was built, which is
+            # also what binds ``text`` and ``is_new_own_session``.
+            if driver is not None and not isinstance(exc, EmbedAdmissionTimeout):
+                try:
+                    await _record_failed_turn(
+                        self,
+                        session_key,
+                        text,
+                        driver.partial_text,
+                        failure_reason or "⚠ Error — please try again",
+                        is_new_own_session,
+                        agent,
+                        attachment_images,
+                    )
+                except Exception:
+                    logger.warning(
+                        "Telegram: recording failed turn failed session=%s",
+                        session_key,
+                        exc_info=True,
+                    )
     finally:
         running_bot_turns.end(bot_turn)  # first, so nothing below can skip it; never raises
         # First, before anything here can await or raise: the turn is over, and a
@@ -941,6 +961,58 @@ async def _run_turn(
     return True
 
 
+async def _record_failed_turn(
+    self: TelegramDispatcher,
+    session_key: str,
+    text: str,
+    partial: str,
+    failure: str,
+    is_new: bool,
+    agent: str | None,
+    images: list[str],
+) -> None:
+    """Write a raised turn's user row, partial reply and error row, as Discord's ledger does."""
+    from kiro_crew.dashboard.channel_slots import (
+        project_channel_row_live,
+        project_channel_turn_live,
+    )
+
+    if await self._session_restricted(session_key):
+        return
+    row_text = text
+    if images and self.conv_log is not None:
+        try:
+            row_text = await asyncio.to_thread(
+                self.conv_log.store_ingested_images, session_key, text, images
+            )
+        except Exception:
+            logger.warning("Telegram: keeping pictures failed session=%s", session_key, exc_info=True)
+    reply = partial if partial.strip() else ""
+    safe_text = await asyncio.to_thread(_redact_at_write_boundary, "user", row_text)
+    safe_reply = await asyncio.to_thread(_redact_at_write_boundary, "assistant", reply)
+    safe_failure = await asyncio.to_thread(_redact_at_write_boundary, "assistant", failure)
+    mirror_mids = project_channel_turn_live(
+        self.dashboard_state, session_key, safe_text, safe_reply, broadcast_user=True
+    )
+    error_mid = (
+        project_channel_row_live(
+            self.dashboard_state, session_key, "error", safe_failure, "msg msg-err"
+        )
+        if mirror_mids is not None
+        else None
+    )
+    await asyncio.to_thread(
+        self._persist_turn,
+        session_key,
+        safe_text,
+        safe_reply,
+        is_new,
+        agent=agent,
+        mirror_mids=mirror_mids,
+        extra_row=("error", safe_failure, "msg msg-err", error_mid),
+    )
+
+
 def _persist_turn(
     self: TelegramDispatcher,
     session_key: str,
@@ -950,6 +1022,7 @@ def _persist_turn(
     agent: str | None = None,
     mirror_mids: tuple[str, str] | None = None,
     auto_title_pending: bool = False,
+    extra_row: tuple[str, str, str, str | None] | None = None,
 ) -> None:
     """Persist one atomic turn, deduplicating rows already projected live.
 
@@ -1010,6 +1083,16 @@ def _persist_turn(
                     reply_text,
                     agent=agent,
                     mid=mint_row_mid(),
+                )
+        if extra_row is not None:
+            role, row_text, cls, mid = extra_row
+            if mid:
+                self.conv_log.append_if_absent(
+                    session_key, role, row_text, agent=agent, cls=cls, mid=mid
+                )
+            else:
+                self.conv_log.append(
+                    session_key, role, row_text, agent=agent, cls=cls, mid=mint_row_mid()
                 )
         if is_new and not auto_title_pending and not auto_title.is_titled(session_key):
             title = (user_text or "").strip().replace("\n", " ")[:40] or "Telegram"
