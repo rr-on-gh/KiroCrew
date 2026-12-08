@@ -178,6 +178,16 @@ def _turn_opening_inject_kind(row: dict) -> str | None:
     return kind if kind in TURN_OPENING_INJECT_KINDS else None
 
 
+def _wake_row(row: dict) -> bool:
+    """Whether *row* is a monitor/AutoNudge wake or a sub-agent result that opened a
+    turn of its own: it has no ``user`` row, and a steer ``nudge`` lands inside a turn.
+    """
+    if row.get("role") not in ("nudge", "subagent"):
+        return False
+    meta = row.get("meta")
+    return not (isinstance(meta, dict) and meta.get("steer"))
+
+
 async def api_chat_slot_regenerate(request: web.Request) -> web.Response:
     """POST /api/chat/slots/{slot}/regenerate — regenerate the last assistant reply.
 
@@ -245,6 +255,12 @@ async def api_chat_slot_regenerate(request: web.Request) -> web.Response:
             # that newer turn with it. A turn-opening inject row opens a turn too.
             if role == "user" or _turn_opening_inject_kind(msgs[i]):
                 break
+            # A wake whose only reply so far is a placeholder is stepped over, so the
+            # real reply before it is the one regenerated.
+            if _wake_row(msgs[i]):
+                if echo_idx < 0:
+                    break
+                continue
             if role != "assistant":
                 continue
             # A system notice (compaction / session reload) is a status row,
@@ -271,7 +287,7 @@ async def api_chat_slot_regenerate(request: web.Request) -> web.Response:
         for i in range(ai_idx - 1, -1, -1):
             if (
                 msgs[i].get("role") == "user" and not is_retracted_steer_row(msgs[i])
-            ) or _turn_opening_inject_kind(msgs[i]):
+            ) or _turn_opening_inject_kind(msgs[i]) or _wake_row(msgs[i]):
                 u_idx = i
                 break
         if u_idx < 0:
@@ -282,7 +298,9 @@ async def api_chat_slot_regenerate(request: web.Request) -> web.Response:
         # A reply to an automated message (a cron notification, an app message, an
         # automation notice) would re-run without the delivery context its turn
         # first ran with, so nothing re-runs and nothing is removed.
-        opener_kind = _turn_opening_inject_kind(msgs[u_idx])
+        opener_kind = _turn_opening_inject_kind(msgs[u_idx]) or (
+            msgs[u_idx].get("role") if _wake_row(msgs[u_idx]) else None
+        )
         if opener_kind and opener_kind not in _RERUN_INJECT_KINDS:
             return web.json_response(
                 {
