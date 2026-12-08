@@ -593,6 +593,8 @@ class TestFilingOnSurface:
         )
         assert slot is not None
         assert slot.tags == ["t1"]
+        # Unlisted ids are hidden, not erased: the next save writes them back (#49265).
+        assert slot._hidden_tag_ids == ["ghost"]
 
     def test_restore_fails_open_when_the_vocabulary_is_not_authoritative(
         self, dashboard_state: Any

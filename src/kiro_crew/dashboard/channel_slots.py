@@ -646,10 +646,18 @@ def surface_channel_session(
     # next save would persist the loss, and the sticky filing marker blocks
     # re-inheritance forever. Imported locally to avoid the module cycle
     # through chat_persistence (chat_tags → chat_persistence → this module).
-    from kiro_crew.dashboard.chat_tags import validate_folder_tag_ids
+    from kiro_crew.dashboard.tag_vocabulary_read import (
+        known_tag_ids,
+        split_tag_ids,
+        with_hidden,
+    )
 
+    # The saved line is a persisted read: an id the vocabulary does not list is
+    # hidden and written back on save, as a dashboard chat does, never pruned.
+    shown_tags, hidden_tags = split_tag_ids(meta.get("tags"), known_tag_ids(state))
+    slot._hidden_tag_ids = with_hidden(getattr(slot, "_hidden_tag_ids", ()), hidden_tags)
     tags_changed = False
-    for tid in validate_folder_tag_ids(meta.get("tags"), state):
+    for tid in shown_tags:
         if tid not in slot.tags:
             slot.tags.append(tid)
             tags_changed = True
