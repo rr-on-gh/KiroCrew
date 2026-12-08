@@ -328,6 +328,9 @@ export function useRegenerate({
     for (let i = messages.length - 1; i > lastTextIdx; i--) {
       const m = messages[i]
       if (!isRetractedSteerRow(m) && (m.role === 'user' || injectOpensTurn(m))) return -1
+      // A monitor/AutoNudge wake or a sub-agent result opens a turn with no user row;
+      // a steered nudge opens nothing.
+      if ((m.role === 'nudge' && !m.meta?.steer) || m.role === 'subagent') return -1
     }
     return lastTextIdx
   }, [messages, lastTextIdx])
