@@ -1174,7 +1174,11 @@ def _copy_hidden_rows_to_history(
     copied = [_history_copy_row(row) for row in rows if row.get("role") in ("user", "assistant")]
     if not copied:
         return ""
-    from kiro_crew.dashboard.chat_fork import _bind_fork_execution, _fork_execution_context
+    from kiro_crew.dashboard.chat_fork import (
+        _bind_fork_execution,
+        _fork_execution_context,
+        _own_stored_pictures,
+    )
     from kiro_crew.dashboard.slot_persistence.metadata_line import close_identity
 
     source = (
@@ -1202,6 +1206,13 @@ def _copy_hidden_rows_to_history(
             },
         )
         _bind_fork_execution(source, copy_key, execution)
+        # The copy outlives the job's chat: each picture a row shows moves into the
+        # copy's own attachments folder, which the job's chat delete would purge.
+        at = [i for i, row in enumerate(copied) if "![" in str(row.get("content") or "")]
+        if at:
+            owned = _own_stored_pictures(log, copy_key, key, [copied[i]["content"] for i in at])
+            for i, content in zip(at, owned):
+                copied[i] = {**copied[i], "content": content}
         log.rewrite_session(copy_key, copied)
     except BaseException:
         _drop_history_copy(log, copy_key)
