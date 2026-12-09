@@ -308,7 +308,10 @@ def artifact_get(name: str, args: dict[str, Any]) -> str:
     if kind == "widget":
         tail = "\n\n" + mcp_core._artifact_reemit_hint(d.get("slug", "?"), d.get("name", ""), kind)
     else:
-        tail = "\n\n" + mcp_core._artifact_ref_link(d.get("slug", "?"), d.get("name", ""))
+        # In the metadata, above the content marker: a link under the content
+        # reads as its last line and a Bot saves it back with artifact_update.
+        meta_lines.append("link: " + mcp_core._artifact_ref_link(d.get("slug", "?"), d.get("name", "")))
+        tail = ""
     return _fit_reply(meta_lines, content, tail)
 
 
