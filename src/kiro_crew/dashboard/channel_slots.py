@@ -683,6 +683,10 @@ def surface_channel_session(
             bump_revision()
     if meta.get("pinned"):
         slot.pinned = True
+    # The colour and the mute are the tab's own marks, durable like the pin.
+    from kiro_crew.dashboard.tab_marks import seed_mute_and_color
+
+    seed_mute_and_color(state, slot, meta)
 
     # Same shape as restore_recent_sessions: window the tail, count the rest as
     # the frozen prefix a save never rewrites, and redact assistant content at

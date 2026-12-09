@@ -13,6 +13,7 @@ from collections.abc import Mapping
 from typing import Any
 
 from kiro_crew.dashboard.slot_persistence import metadata_codec as codec
+from kiro_crew.dashboard.transcript_binding import seed_project_line
 
 #: The codec readers of the tab's own marks, which validate each value as a restore does.
 _MARK_READERS = (
@@ -20,11 +21,31 @@ _MARK_READERS = (
     codec._read_tags,
     codec._read_color_index,
     codec._read_color_hex,
+    codec._read_muted,
+    codec._read_mutes_opened,
+)
+
+#: The mute and colour readers alone, for a binder that restores the pin and tags itself.
+_MUTE_COLOR_READERS = (
+    codec._read_color_index,
+    codec._read_color_hex,
+    codec._read_muted,
+    codec._read_mutes_opened,
 )
 
 
 def seed_tab_marks(state: Any, slot: Any, meta: Mapping[str, Any]) -> None:
-    """Give the just-minted *slot* the pin, tags and colour of the READABLE line *meta*."""
+    """Give the just-minted *slot* the pin, tags, colour, mute and project of the line *meta*."""
+    _seed(state, slot, meta, _MARK_READERS)
+    seed_project_line(state, slot, dict(meta))
+
+
+def seed_mute_and_color(state: Any, slot: Any, meta: Mapping[str, Any]) -> None:
+    """Give *slot* the mute and colour of the READABLE line *meta* (a channel surfacing)."""
+    _seed(state, slot, meta, _MUTE_COLOR_READERS)
+
+
+def _seed(state: Any, slot: Any, meta: Mapping[str, Any], readers: tuple) -> None:
     purpose = codec.Restore(name=slot.key)
     line = dict(meta)
     read = codec._Read(
@@ -34,5 +55,5 @@ def seed_tab_marks(state: Any, slot: Any, meta: Mapping[str, Any]) -> None:
         purpose=purpose,
         applied=codec.AppliedMeta(state=state, slot=slot, purpose=purpose, meta=line),
     )
-    for reader in _MARK_READERS:
+    for reader in readers:
         reader(read)
