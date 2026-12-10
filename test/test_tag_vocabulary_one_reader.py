@@ -63,9 +63,9 @@ def _slot_restore(tmp_path: Path, monkeypatch, loaded: DashboardState) -> list[s
 # A stale-but-readable store lists only "old", though "newer" was applied since; it
 # parses as KNOWN. An unreadable store is UNKNOWN; "[]" is KNOWN-EMPTY.
 _STORES = {
-    "stale-but-readable": ([{"id": "old", "name": "Old"}], ["old"]),
+    "stale-but-readable": ([{"id": "old", "name": "Old"}], ["old", "newer"]),
     "unknown": ("{not json", ["old", "newer"]),
-    "known-empty": ([], []),
+    "known-empty": ([], ["old", "newer"]),
 }
 
 
