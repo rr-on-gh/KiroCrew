@@ -1281,3 +1281,29 @@ async def test_update_stops_the_backend_before_deregistering_resources(
         "stop",
         "deregister",
     ], f"backend must be stopped before its resources are scrubbed, got {order}"
+
+
+@pytest.mark.asyncio
+async def test_update_from_local_source_refuses_a_git_checkout_install(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """An install folder that is a git checkout is never overwritten by a local source."""
+    from kiro_crew.apps.manager_records import app_dir
+
+    _setup_env(tmp_path, monkeypatch)
+    _install(tmp_path)
+    (app_dir(APP) / ".git").write_text("gitdir: /elsewhere\n", encoding="utf-8")
+    stopped: list[str] = []
+    update = MagicMock()
+    monkeypatch.setattr(routes_mod, "stop_app_backend", lambda name: stopped.append(name))
+    monkeypatch.setattr(routes_mod, "update_app", update)
+
+    async with TestClient(TestServer(_make_app(dashboard_user="owner"))) as client:
+        resp = await client.post(f"/api/apps/{APP}/update", json={"source": str(tmp_path / "src")})
+        body = await resp.json()
+
+    assert resp.status == 409
+    assert body["code"] == "app_install_is_git_checkout"
+    assert (app_dir(APP) / ".git").is_file()
+    assert stopped == []
+    update.assert_not_called()

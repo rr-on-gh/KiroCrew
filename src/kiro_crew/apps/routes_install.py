@@ -31,6 +31,7 @@ from kiro_crew.apps.manager import (
     register_external_app,
     update_app,
 )
+from kiro_crew.apps.manager_records import app_dir
 from kiro_crew.apps.registry import (
     git_unavailable_refusal,
     is_registry_source,
@@ -512,6 +513,19 @@ async def _update_from_path(
         refusal = await _locked_preflight(name, still_idle)
         if refusal is not None:
             return refusal
+        # A git checkout is newer than the folder it was installed from: copying
+        # the source over it would delete tracked files. Refuse before stopping anything.
+        # shortcut: only a ``.git`` entry is checked, not files newer than the source.
+        if (app_dir(name) / ".git").exists():
+            return 409, {
+                "error": (
+                    f"cannot update {name!r} from {source}: its install folder is a git "
+                    "checkout, and copying the source over it would replace tracked files"
+                ),
+                "code": "app_install_is_git_checkout",
+                "app": name,
+                "source": source,
+            }
 
         # Stop the backend, then deregister old resources — same order as uninstall and
         # the disable rollback. Stopping pops the tracking record, so the health watch
