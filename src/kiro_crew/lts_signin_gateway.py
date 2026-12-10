@@ -98,15 +98,16 @@ def signed_in() -> bool:
     """Whether a sign-in the rules fetch can use exists now.
 
     Reads the one LTS sign-in (:func:`kiro_crew.lts_sign_in.select`),
-    the same answer the boot login check and the rules fetch read. Only its "no
-    sign-in" refusal is "signed out": an unreadable vault, a lapsed sign-in or one
-    with no profile counts as signed in, so it errors and exits as before instead of
-    showing a sign-in screen that cannot fix it.
+    the same answer the boot login check and the rules fetch read. Its "no
+    sign-in" refusal and a lapsed sign-in (``problem`` set) are "signed out", so the
+    sign-in screen can renew them. An unreadable vault or one with no profile counts
+    as signed in: it errors and exits as before instead of showing a sign-in screen
+    that cannot fix it.
     """
     from kiro_crew import lts_sign_in as sign_in
 
     try:
-        sign_in.select()
+        return sign_in.select().problem is None
     except sign_in.SignInError as exc:
         return exc.cause != sign_in.CAUSE_NO_SIGN_IN
     except Exception:
@@ -136,7 +137,10 @@ def applies(exc: BaseException) -> bool:
         return False
     from kiro_crew.platform.enterprise_policy_fetch import last_failure_cause
 
-    if last_failure_cause(str(exc)) != sign_in.CAUSE_NO_SIGN_IN:
+    if last_failure_cause(str(exc)) not in (
+        sign_in.CAUSE_NO_SIGN_IN,
+        sign_in.CAUSE_SIGN_IN_UNUSABLE,
+    ):
         return False
     return not signed_in()
 

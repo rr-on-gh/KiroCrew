@@ -12,6 +12,7 @@ import os
 import re
 import socket
 import threading
+from types import SimpleNamespace
 from typing import Any
 from unittest.mock import MagicMock
 
@@ -774,3 +775,20 @@ def test_the_restart_command_names_the_data_home_it_signed_in(
         signin.start_command(platform="win32")
         == "$env:KIROCREW_HOME = '/tmp/crew home'; & kirocrew gateway"
     )
+
+
+def test_a_lapsed_sign_in_reads_as_signed_out(monkeypatch: pytest.MonkeyPatch) -> None:
+    lapsed = SimpleNamespace(problem=sign_in.SignInError("expired", sign_in.CAUSE_SIGN_IN_UNUSABLE))
+    monkeypatch.setattr(sign_in, "select", lambda: lapsed)
+    assert not signin.signed_in()
+    monkeypatch.setattr(sign_in, "select", lambda: SimpleNamespace(problem=None))
+    assert signin.signed_in()
+
+
+def test_a_lapsed_sign_in_failure_gets_the_sign_in_screen(
+    lts: None, signed_out: list[bool], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    msg = "sign-in has expired and cannot be renewed"
+    monkeypatch.setattr(epf, "_last_failure", ("", ""))
+    epf._note_cause(sign_in.CAUSE_SIGN_IN_UNUSABLE, msg)
+    assert signin.applies(PlatformCompositionError(msg))
