@@ -1237,14 +1237,14 @@ class TestGatewayRunningRefusal:
 
 class TestEmptyKirocrewDir:
     def test_snapshot_empty_dir(self, tmp_path, monkeypatch):
-        """Snapshot succeeds on an empty ~/.kirocrew directory."""
+        """An empty data home is refused, not written as a manifest-only bundle."""
         empty = tmp_path / "empty_mc"
         empty.mkdir()
         out = tmp_path / "empty_out"
         monkeypatch.setenv("KIROCREW_HOME", str(empty))
         ret = snapshot_main([str(out)] + unpinnable_argv())
-        assert ret == 0
-        assert list(out.glob("kirocrew-snapshot-*.tar.gz"))
+        assert ret == 1
+        assert not list(out.glob("kirocrew-snapshot-*.tar.gz"))
 
 
 class TestConcurrentSnapshot:
