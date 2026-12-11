@@ -880,6 +880,11 @@ async def api_chat_slot_create(request: web.Request) -> web.Response:
                     metadata=persisted_cron_meta,
                 )
                 _rebase_rehydrated_refresh_mark(slot)
+            # The folder, pin, tags and colour the person gave it, as a cron tab's
+            # own re-mint restores them (a deleted folder is dropped there).
+            from kiro_crew.dashboard.cron_inject import seed_minted_cron_tab
+
+            seed_minted_cron_tab(state, slot, persisted_cron_meta or {})
         if cron_creator and is_new_slot:
             # Same attribution as the send auto-create: a cron-opened slot
             # carries its creator and never reads as a person's own tab.
