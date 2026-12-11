@@ -257,8 +257,9 @@ COMPONENTS: dict[str, ComponentSpec] = {
         # `CronJob.env` is a persisted dict of per-job environment variables
         # (cron_service/model.py), so a job passing an API token carries it in crons.json.
         policy=SecretPolicy.UNRESOLVED,
-        help="crons.json (scheduled jobs)",
+        help="crons.json (scheduled jobs) and crons/ (the scripts script jobs run)",
         files=(CRONS_HOME_FILE,),
+        trees=("crons",),
     ),
     # Every file a dashboard Settings choice is persisted in rides here, not only
     # config.json: `config.local.json` is the overlay `config set --local` and
