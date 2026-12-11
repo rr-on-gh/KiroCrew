@@ -156,6 +156,10 @@ class TestArtifactReferenceLink:
         ):
             result = _call_tool_inner("artifact_get", {"slug": "doc"})
         assert "[My Doc](/artifacts/doc)" in result
+        # the link sits above the content marker, so it never reads as the
+        # document's last line (upstream #49853)
+        assert result.index("[My Doc](/artifacts/doc)") < result.index("--- content ---")
+        assert result.endswith("# hi")
 
     def test_get_widget_omits_markdown_link(self) -> None:
         with patch(
@@ -658,12 +662,13 @@ class TestArtifactGetReplyBudget:
         assert notice, head
         assert shown == html[: int(notice.group(1))]
 
-    def test_an_oversized_document_keeps_its_reference_link_and_leading_indent(self) -> None:
+    def test_an_oversized_document_keeps_its_reference_link_above_the_content(self) -> None:
         text = "\n    indented code\n" + "a line of notes\n" * 10_000
         out, sent = self._read(text, kind="markdown")
         assert len(out) <= MAX_RESPONSE_LEN
-        assert sent.endswith(_artifact_ref_link("big", "Big"))
         head, shown = sent.split("\n\n--- content ---\n", 1)
+        assert "link: " + _artifact_ref_link("big", "Big") in head
+        assert "/artifacts/" not in shown
         assert f"of {len(text)} characters are shown" in head
         assert shown.startswith("\n    indented code\n")
 
