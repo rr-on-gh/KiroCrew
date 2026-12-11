@@ -923,6 +923,10 @@ def snapshot_main(
     try:
         with tarfile.open(outfile) as probe:
             _refuse_oversized_archive(probe, max_bytes=archive_bound)
+            carries_data = any(
+                m.isfile() and m.name.rsplit("/", 1)[-1] != "MANIFEST.json"
+                for m in probe.getmembers()
+            )
     except _ArchiveTooLarge as e:
         print(f"❌ {e}.")
         print(
@@ -935,6 +939,16 @@ def snapshot_main(
         print(f"❌ The archive just written could not be read back ({e}).")
         print(f"   Left in place at {outfile}; nothing was pruned.")
         _audit("snapshot_rejected", f"{outfile} ({human}): unreadable: {e}")
+        return 1
+
+    if not carries_data:
+        # A data home that is empty (often a cron line that never read KIROCREW_HOME)
+        # gives a bundle of only MANIFEST.json, which retention would count as the
+        # newest backup and use to prune a real one.
+        outfile.unlink(missing_ok=True)
+        print(f"❌ No snapshot was written: the bundle carries no data. Data home read: {_safe_name(mc)}")
+        print("   Check KIROCREW_HOME and --components. Nothing was pruned.")
+        _audit("snapshot_rejected", f"reason=empty_bundle home={mc}")
         return 1
 
     print(f"✅ Snapshot created: {outfile} ({human})")

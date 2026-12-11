@@ -97,3 +97,20 @@ class TestANewArchiveIsBoundedBeforeSuccessAndPrune:
         upload = inspect.getsource(snap._redacted_upload_copy)
         assert "redacted_bundle_copy(" in upload and "tarfile.open(" not in upload
         assert tarfile  # the fixtures above build real archives
+
+
+class TestAnEmptyBundleIsNotABackup:
+    def test_empty_home_writes_nothing_and_prunes_nothing(self, tmp_path, monkeypatch, capsys):
+        empty = tmp_path / "empty"
+        empty.mkdir()
+        monkeypatch.setattr(snap, "_mc_dir", lambda: empty)
+        out = tmp_path / "out"
+        out.mkdir()
+        old = out / "kirocrew-snapshot-20250101T000000Z.tar.gz"
+        old.write_bytes(b"real")
+        rc = snap.snapshot_main([str(out), "--keep", "1"] + unpinnable_argv())
+        captured = capsys.readouterr().out
+        assert rc == 1, captured
+        assert "carries no data" in captured and str(empty) in captured, captured
+        assert old.exists()
+        assert list(out.glob("kirocrew-snapshot-*.tar.gz")) == [old]
